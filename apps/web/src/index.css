@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/*
+ * Theme tokens, copied 1:1 from @workspace/shared's tokens.light (see
+ * packages/shared/src/tokens.ts) — the same values apps/mobile/constants/colors.ts
+ * re-exports. The admin dashboard is a desktop tool used in normal working
+ * conditions, so it intentionally ships light-theme only this milestone (no
+ * dark-mode toggle) rather than duplicating both palettes for no requested need.
+ */
+@theme {
+  --color-background: #F5F7F4;
+  --color-foreground: #10222A;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #10222A;
+  --color-primary: #E86E4C;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #E6ECE8;
+  --color-secondary-foreground: #28434A;
+  --color-muted: #EAF0EC;
+  --color-muted-foreground: #6B7F82;
+  --color-accent: #DDEBE2;
+  --color-accent-foreground: #31574D;
+  --color-destructive: #C95852;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #DCE5DF;
+  --color-input: #D2DED7;
+  --color-navy: #102B35;
+  --color-coral-soft: #F9E2D9;
+  --color-sage: #BBD3C7;
+  --color-success: #3C8364;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+}

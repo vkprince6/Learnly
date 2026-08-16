@@ -1,0 +1,279 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The ONLY admin-authorization mechanism used anywhere in this file. Never
+    // trust users/{uid}.role — it's a client-readable Firestore field, not
+    // proof of identity. `token.admin` is the Firebase Auth custom claim,
+    // settable only server-side (functions/scripts/grant-first-admin.mjs or
+    // the dormant grantAdminClaim Cloud Function) — the same claim Admin Web
+    // checks client-side and the same claim the (currently undeployed, Spark
+    // migration) Cloud Functions checked via assertIsAdmin().
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Milestone 11 (P1-01 remediation) — the real, continuously-enforced
+    // counterpart to the app-layer isActive check in AuthContext/LearnlyContext.
+    // That client-side check only runs at sign-in / onAuthStateChanged; it does
+    // nothing for an already-authenticated session left open, and nothing at
+    // all against a direct Firebase SDK call that bypasses the app's UI. This
+    // get() re-reads the caller's OWN users/{uid} doc on every evaluation, so a
+    // student whose isActive is flipped to false loses read/write access to
+    // published content and their own progress on their very next request —
+    // no reload, no token refresh, no sign-out/in required. Deliberately NOT
+    // used to gate admin operations below: isAdmin() (the custom claim) stays
+    // the sole and unaffected authorization source for every admin-only rule,
+    // exactly as before — admins are never managed through the isActive flag.
+    function isActiveUser() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true;
+    }
+
+    match /users/{uid} {
+      // Milestone 9 — before this, an admin could not read ANY profile but
+      // their own; student-management needs a list of every student. `|| self`
+      // keeps every existing self-read (login, profile page, etc.) working
+      // unchanged.
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+
+      // Self-service update — UNCHANGED from before Milestone 9.
+      allow update: if request.auth != null && request.auth.uid == uid
+        // only these fields may change in a single write
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['mustChangePassword', 'lastLoginAt', 'updatedAt'])
+        // mustChangePassword may only be cleared (false), never set true, by a client
+        && (!('mustChangePassword' in request.resource.data.diff(resource.data).affectedKeys())
+             || request.resource.data.mustChangePassword == false)
+        // privileged/identity fields must be byte-for-byte unchanged
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.uid == resource.data.uid;
+
+      // Milestone 9 — admin student-profile management. Safe fields only:
+      // name/phone/isActive. uid/email/role/createdAt must stay byte-for-byte
+      // unchanged — this is profile management, never an identity or
+      // privilege-escalation path. An admin cannot use this rule to promote
+      // anyone to admin (role is explicitly forced unchanged) or to alter
+      // their own or anyone's authentication identity.
+      //
+      // `request.auth.uid != uid` — an admin can never target their OWN doc
+      // through this rule, at all, for any field. This is real enforcement of
+      // "an admin cannot deactivate themselves," not just a button the UI
+      // declines to render: self-updates are only ever possible through the
+      // self-service rule above, which has no isActive-modifying capability
+      // whatsoever — there is no write path, UI or raw API call, by which an
+      // admin can flip their own isActive.
+      allow update: if isAdmin()
+        && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'isActive', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string)
+        && request.resource.data.isActive is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      // Milestone 9 — admin creates the Firestore profile doc for a student
+      // whose Firebase Auth account already exists (created client-side via a
+      // secondary, isolated Firebase App instance — see
+      // packages/shared/src/adminAccountCreation.ts — never the Admin SDK,
+      // never a service account, never a Cloud Function). `role` is hardcoded
+      // to the literal string 'student' here — there is no value an admin
+      // client could send that produces anything else; bulk Excel import can
+      // never create an admin account, structurally, not just by convention.
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'name', 'email', 'phone', 'role', 'isActive', 'mustChangePassword', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.email is string && request.resource.data.email.size() > 0
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string)
+        && request.resource.data.role == 'student'
+        && request.resource.data.isActive == true
+        && request.resource.data.mustChangePassword is bool
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      // Milestone 5 — per-user cloud progress (student web needs cross-device
+      // tracking; mobile stays on local AsyncStorage for now). Fully self-scoped:
+      // a user may only read/write their own progress subcollection, for any
+      // courseId. Never touches the security-critical rules below.
+      //
+      // Milestone 11 (P1-01) — additionally requires isActiveUser(): a
+      // deactivated student's own progress becomes inaccessible immediately,
+      // matching courses/sessions below, not just at their next sign-in.
+      //
+      // Milestone 11 (P2-02) — minimal field validation, deliberately tolerant
+      // of packages/shared/src/progressQueries.ts's real write patterns: both
+      // markSessionComplete() and setLastSession() use setDoc(..., {merge:
+      // true}), and setLastSession() alone touches only lastSessionId+
+      // updatedAt (never completed) — on a brand-new course, its resulting
+      // document can legitimately have NO completed field at all. Every field
+      // check below is therefore conditional on the field being present at
+      // all, never unconditionally required. updatedAt is required to equal
+      // request.time whenever present — both real call sites always set it via
+      // serverTimestamp(), so this only blocks a client sending a
+      // forged/backdated value, never a real write. keys().hasOnly(...)
+      // still blocks arbitrary field injection unconditionally, since that
+      // check doesn't care whether any particular field is present.
+      match /progress/{courseId} {
+        allow read: if request.auth != null && request.auth.uid == uid && isActiveUser();
+        allow write: if request.auth != null && request.auth.uid == uid && isActiveUser()
+          && request.resource.data.keys().hasOnly(['completed', 'lastSessionId', 'updatedAt'])
+          && (!('completed' in request.resource.data) || request.resource.data.completed is list)
+          && (!('lastSessionId' in request.resource.data) || request.resource.data.lastSessionId is string)
+          && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
+      }
+    }
+
+    // Milestone 6.1 — Spark/₹0 migration. Cloud Functions (functions/src/{courses,
+    // sessions}) require the Blaze plan to deploy, which this project deliberately
+    // stays off of — see the approved architecture report. Course/session writes
+    // now go directly through the client SDK, authorized entirely by these rules
+    // instead of by server-side function code. The authorization boundary itself
+    // is UNCHANGED: only isAdmin() (the `admin` custom claim) may write, exactly
+    // as assertIsAdmin() enforced server-side before. functions/src/** is kept in
+    // the repo, untouched and still tested, as a reference/fallback in case of a
+    // future Blaze decision — it is simply not deployed or depended on today.
+    match /courses/{courseId} {
+      // Published → any ACTIVE signed-in user (student or admin). Draft/archived
+      // → admin only. Milestone 11 (P1-01) — the student branch now requires
+      // isActiveUser(), not just request.auth != null: a deactivated student's
+      // token is still perfectly valid (Firebase Auth has no concept of this
+      // app-level flag), so without this check they could keep reading every
+      // published course indefinitely. isAdmin() stays completely independent
+      // of isActiveUser() — admin access is never affected by this change.
+      allow read: if isAdmin()
+        || (isActiveUser() && resource.data.isPublished == true);
+
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['title', 'description', 'thumbnailUrl', 'category', 'instructor',
+              'isPublished', 'archivedAt', 'createdAt', 'updatedAt', 'createdBy'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0
+        && request.resource.data.description is string && request.resource.data.description.size() > 0
+        && request.resource.data.category is string && request.resource.data.category.size() > 0
+        && request.resource.data.instructor is string && request.resource.data.instructor.size() > 0
+        // Course image — empty (no image) or https-only. Normalized client-side
+        // by @workspace/shared's normalizeCourseImageUrl() before this write,
+        // but re-checked here too since rules are the real security boundary,
+        // not the client — blocks javascript:/data:/file: etc. regardless of
+        // what any client claims to have validated.
+        && request.resource.data.thumbnailUrl is string
+        && request.resource.data.thumbnailUrl.matches('^$|^https://.+')
+        && request.resource.data.isPublished is bool
+        && request.resource.data.archivedAt == null
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // General edit — title/description/category/instructor/thumbnailUrl, AND
+      // isPublished (matches the original updateCourse Cloud Function's
+      // EDITABLE_FIELDS exactly, which included isPublished so a form save and
+      // a publish toggle could travel in one write OR separately — hasOnly()
+      // permits any subset, so a write touching ONLY isPublished+updatedAt is
+      // already covered here too; no separate "publish-only" rule is needed).
+      // createdAt/createdBy are immutable; archivedAt is untouchable from this
+      // rule at all — only the dedicated archive/restore rules below may set it.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['title', 'description', 'thumbnailUrl', 'category', 'instructor', 'isPublished', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0
+        && request.resource.data.description is string && request.resource.data.description.size() > 0
+        && request.resource.data.category is string && request.resource.data.category.size() > 0
+        && request.resource.data.instructor is string && request.resource.data.instructor.size() > 0
+        && request.resource.data.thumbnailUrl is string
+        && request.resource.data.thumbnailUrl.matches('^$|^https://.+')
+        && request.resource.data.isPublished is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        // cannot publish a currently-archived course
+        && !(request.resource.data.isPublished == true && resource.data.archivedAt != null);
+
+      // Archive — atomically forces isPublished:false in the same write (matches
+      // the pre-migration archiveCourse.ts behavior exactly: archiving always
+      // unpublishes, so an archived-but-still-published course can never exist).
+      allow update: if isAdmin()
+        && resource.data.archivedAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archivedAt', 'isPublished', 'updatedAt'])
+        && request.resource.data.archivedAt == request.time
+        && request.resource.data.isPublished == false
+        && request.resource.data.updatedAt == request.time;
+
+      // Restore — clears archivedAt only. Never re-publishes automatically; an
+      // admin must explicitly publish again afterward, the safer default.
+      allow update: if isAdmin()
+        && resource.data.archivedAt != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archivedAt', 'updatedAt'])
+        && request.resource.data.archivedAt == null
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAdmin();
+
+      match /sessions/{sessionId} {
+        // Milestone 11 (P1-01) — same isActiveUser() requirement as the
+        // parent course's own read rule above, for the same reason.
+        allow read: if isAdmin()
+          || (isActiveUser() && resource.data.isPublished == true);
+
+        allow create: if isAdmin()
+          && request.resource.data.courseId == courseId
+          && request.resource.data.keys().hasOnly(
+               ['courseId', 'sessionNumber', 'title', 'description', 'youtubeUrl', 'youtubeVideoId',
+                'duration', 'objectives', 'notes', 'notesUrl', 'isPublished', 'createdAt', 'updatedAt', 'createdBy'])
+          && request.resource.data.sessionNumber is int && request.resource.data.sessionNumber > 0
+          && request.resource.data.title is string && request.resource.data.title.size() > 0
+          && request.resource.data.description is string && request.resource.data.description.size() > 0
+          && request.resource.data.youtubeUrl is string
+          // Real YouTube video IDs are always exactly 11 chars from this alphabet
+          // (see @workspace/shared's youtube.ts) — this is a shape check, the same
+          // defense-in-depth the old server-side re-validation provided; the actual
+          // security boundary is isAdmin(), unchanged.
+          && request.resource.data.youtubeVideoId.matches('^[A-Za-z0-9_-]{11}$')
+          // Session notes/resources link — optional (field may be entirely
+          // absent, or present as '' meaning "no resource"), https-only when
+          // present. Same javascript:/data:/file: rejection as thumbnailUrl
+          // above, re-checked server-side regardless of client validation.
+          && (!('notesUrl' in request.resource.data)
+              || (request.resource.data.notesUrl is string
+                  && request.resource.data.notesUrl.matches('^$|^https://.+')))
+          && request.resource.data.isPublished is bool
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        // General edit (title/description/youtubeUrl/youtubeVideoId/duration/
+        // objectives/notes/isPublished) AND reorder (sessionNumber alone) share
+        // one rule, mirroring the original updateSession Cloud Function's
+        // EDITABLE_FIELDS (which also included isPublished) — hasOnly() permits
+        // any subset, so a reorder write touching only sessionNumber+updatedAt,
+        // or a publish-only toggle touching only isPublished+updatedAt, are
+        // both already covered here without a separate narrower rule.
+        allow update: if isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+               ['sessionNumber', 'title', 'description', 'youtubeUrl', 'youtubeVideoId',
+                'duration', 'objectives', 'notes', 'notesUrl', 'isPublished', 'updatedAt'])
+          && request.resource.data.sessionNumber is int && request.resource.data.sessionNumber > 0
+          && request.resource.data.title is string && request.resource.data.title.size() > 0
+          && request.resource.data.description is string && request.resource.data.description.size() > 0
+          && request.resource.data.youtubeVideoId.matches('^[A-Za-z0-9_-]{11}$')
+          && (!('notesUrl' in request.resource.data)
+              || (request.resource.data.notesUrl is string
+                  && request.resource.data.notesUrl.matches('^$|^https://.+')))
+          && request.resource.data.isPublished is bool
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.courseId == resource.data.courseId;
+
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

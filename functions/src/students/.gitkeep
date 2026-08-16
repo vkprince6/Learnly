@@ -1,0 +1,3 @@
+This folder is reserved for Milestone 9 (admin creates students, bulk Excel
+upload, temporary password generation, activate/deactivate, reset password,
+view student progress). Not implemented yet — see functions/src/index.ts.
