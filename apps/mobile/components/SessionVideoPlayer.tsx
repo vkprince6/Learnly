@@ -183,7 +183,7 @@ export function SessionVideoPlayer({ videoId }: { videoId: string | null }) {
           style={styles.fullscreenButton}
         >
           <Feather name="maximize" size={15} color={colors.primary} />
-          <Text style={[styles.fullscreenText, { color: colors.primary }]}>Fullscreen</Text>
+          <Text style={[styles.fullscreenText, { color: colors.primaryStrong }]}>Fullscreen</Text>
         </Pressable>
       ) : null}
       <Modal

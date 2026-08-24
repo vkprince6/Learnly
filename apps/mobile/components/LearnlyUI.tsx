@@ -79,11 +79,28 @@ export function IconButton({
   );
 }
 
-export function ProgressBar({ progress, height = 7 }: { progress: number; height?: number }) {
+export function ProgressBar({
+  progress,
+  height = 7,
+  onDark = false,
+}: {
+  progress: number;
+  height?: number;
+  /** Set on navy/dark surfaces. The default light track is nearly white, so on
+   * a navy card an empty bar read as a FULL one — 0% looked like 100%. On dark
+   * the track becomes a translucent white instead, so the coral fill is what
+   * reads as progress. */
+  onDark?: boolean;
+}) {
   const colors = useColors();
   return (
-    <View style={[styles.progressTrack, { height, backgroundColor: colors.muted }]}>
-      <View style={[styles.progressFill, { width: `${Math.min(progress, 100)}%`, backgroundColor: colors.primary }]} />
+    <View style={[styles.progressTrack, { height, backgroundColor: onDark ? 'rgba(255,255,255,0.18)' : colors.muted }]}>
+      {/* On light surfaces this is primaryStrong, not the lighter icon coral:
+          measured, the icon coral reaches only 2.55:1 against the light track —
+          below the 3:1 WCAG 1.4.11 floor for a UI component conveying state.
+          The deeper coral is 4.28:1 and stays in the brand family. On dark the
+          brand coral itself already separates cleanly from the track. */}
+      <View style={[styles.progressFill, { width: `${Math.min(progress, 100)}%`, backgroundColor: onDark ? colors.primary : colors.primaryStrong }]} />
     </View>
   );
 }
@@ -91,7 +108,11 @@ export function ProgressBar({ progress, height = 7 }: { progress: number; height
 export function Pill({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'coral' | 'sage' }) {
   const colors = useColors();
   const background = tone === 'coral' ? colors.coralSoft : tone === 'sage' ? colors.accent : colors.secondary;
-  const foreground = tone === 'coral' ? colors.primary : tone === 'sage' ? colors.accentForeground : colors.secondaryForeground;
+  // Coral-tone chips carry NAVY text, not coral-on-coral (which measured
+  // 2.45:1). Navy on the soft coral is 15:1 and reproduces the icon's own
+  // coral/navy pairing. Pill labels are small bold caps, so the 4.5:1 normal
+  // text threshold applies, not the 3:1 large-text one.
+  const foreground = tone === 'coral' ? colors.accentForeground : tone === 'sage' ? colors.accentForeground : colors.secondaryForeground;
   return (
     <View style={[styles.pill, { backgroundColor: background }]}>
       <Text style={[styles.pillText, { color: foreground }]}>{label}</Text>
@@ -175,7 +196,7 @@ const styles = StyleSheet.create({
   pill: { alignSelf: 'flex-start', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
   pillText: { fontFamily: 'Inter_600SemiBold', fontSize: 10, letterSpacing: 0.2 },
   artwork: { borderRadius: 18, overflow: 'hidden', justifyContent: 'flex-start' },
-  artworkOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(16,43,53,0.24)' },
+  artworkOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(1,19,58,0.30)' },
   artworkTop: { position: 'relative', zIndex: 2, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14 },
   playBadge: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   courseCard: { borderWidth: 1, borderRadius: 20, overflow: 'hidden' },

@@ -53,7 +53,13 @@ export default function WelcomeScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.navy }]}>
-      <LinearGradient colors={[colors.navy, colors.background]} locations={[0, 0.9]} style={StyleSheet.absoluteFillObject} />
+      {/* The gradient previously faded navy -> light background, which left the
+          lower half of the screen pale while the content sitting there (the
+          "Forgot password?" link, the legal line) is styled for a dark surface —
+          both were effectively invisible. Login is now a full brand-navy field,
+          which is both readable and a direct match for the icon's own navy
+          ground. */}
+      <LinearGradient colors={[colors.navy, colors.navySoft, colors.navy]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFillObject} />
       <KeyboardAwareScrollViewCompat
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
         bottomOffset={24}
@@ -64,14 +70,14 @@ export default function WelcomeScreen() {
             <Text style={[styles.brandName, { color: colors.white }]}>learnly</Text>
           </View>
           <View style={[styles.versionPill, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
-            <Text style={[styles.versionText, { color: colors.sage }]}>BETA</Text>
+            <Text style={[styles.versionText, { color: colors.cream }]}>BETA</Text>
           </View>
         </View>
         <View style={styles.welcomeContent}>
           <View style={styles.illustrationWrap}>
             <Image source={require('@/assets/images/icon.png')} style={styles.heroMark} />
-            <View style={[styles.orbit, styles.orbitOne, { borderColor: 'rgba(232,110,76,0.32)' }]} />
-            <View style={[styles.orbit, styles.orbitTwo, { borderColor: 'rgba(187,211,199,0.22)' }]} />
+            <View style={[styles.orbit, styles.orbitOne, { borderColor: 'rgba(246,105,84,0.34)' }]} />
+            <View style={[styles.orbit, styles.orbitTwo, { borderColor: 'rgba(247,224,197,0.24)' }]} />
           </View>
           <Text style={[styles.eyebrow, { color: colors.primary }]}>YOUR NEXT CHAPTER STARTS HERE</Text>
           <Text style={[styles.title, { color: colors.white }]}>Make time for what moves you forward.</Text>
@@ -137,7 +143,7 @@ export default function WelcomeScreen() {
               disabled={isSendingReset}
               style={styles.forgotPasswordRow}
             >
-              <Text style={[styles.forgotPasswordText, { color: colors.sage }, isSendingReset && { opacity: 0.6 }]}>
+              <Text style={[styles.forgotPasswordText, { color: colors.cream }, isSendingReset && { opacity: 0.6 }]}>
                 {isSendingReset ? 'Sending reset link…' : 'Forgot password?'}
               </Text>
             </Pressable>
@@ -147,22 +153,26 @@ export default function WelcomeScreen() {
             {resetStatus ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.errorText, { color: resetStatus.ok ? colors.sage : colors.primary }]}
+                style={[styles.errorText, { color: resetStatus.ok ? colors.cream : colors.primary }]}
               >
                 {resetStatus.message}
               </Text>
             ) : null}
           </View>
+          {/* The primary CTA is the brand coral with a navy label — the icon's
+              own coral-on-navy pairing, and 6.12:1 contrast. It was previously
+              a plain white button, which read as unbranded chrome rather than
+              the screen's primary action. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Sign in"
             testID="sign-in-button"
             onPress={handleSignIn}
             disabled={isSigningIn}
-            style={({ pressed }) => [styles.signInButton, { backgroundColor: colors.white, opacity: pressed || isSigningIn ? 0.86 : 1 }]}
+            style={({ pressed }) => [styles.signInButton, { backgroundColor: colors.primary, opacity: pressed || isSigningIn ? 0.86 : 1 }]}
           >
-            {isSigningIn ? <ActivityIndicator color={colors.navy} /> : null}
-            <Text style={[styles.signInButtonText, { color: colors.navy }]}>{isSigningIn ? 'Signing you in' : 'Sign in'}</Text>
+            {isSigningIn ? <ActivityIndicator color={colors.primaryForeground} /> : null}
+            <Text style={[styles.signInButtonText, { color: colors.primaryForeground }]}>{isSigningIn ? 'Signing you in' : 'Sign in'}</Text>
           </Pressable>
           <Text style={[styles.legal, { color: 'rgba(255,255,255,0.45)' }]}>Trouble signing in? Contact your administrator.</Text>
         </View>

@@ -67,7 +67,7 @@ export default function SessionPlayerScreen() {
           Check your connection and try again.
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={{ marginTop: 20 }}>
-          <Text style={{ fontFamily: 'Inter_700Bold', fontSize: 13, color: colors.primary }}>Go back</Text>
+          <Text style={{ fontFamily: 'Inter_700Bold', fontSize: 13, color: colors.primaryStrong }}>Go back</Text>
         </Pressable>
       </View>
     );
@@ -95,7 +95,11 @@ export default function SessionPlayerScreen() {
         <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
           <IconButton icon="arrow-left" label="Go back" onPress={() => router.back()} />
           <View style={styles.headerCopy}><Text style={[styles.headerKicker, { color: colors.mutedForeground }]}>{course.title}</Text><Text style={[styles.headerProgress, { color: colors.foreground }]}>{progressLabel}</Text></View>
-          <IconButton icon="more-horizontal" label="More session options" onPress={() => undefined} />
+          {/* "More session options" (onPress: () => undefined) removed — it had
+              no menu behind it. An inert spacer of the same footprint keeps the
+              course title optically centred against the back button, which the
+              space-between layout would otherwise skew. */}
+          <View style={styles.headerSpacer} />
         </View>
         <SessionVideoPlayer videoId={session.youtubeVideoId} />
         {/* Re-validated here, not just trusted from Firestore — see
@@ -127,13 +131,13 @@ export default function SessionPlayerScreen() {
             {session.objectives.map((objective) => <View key={objective} style={styles.objectiveRow}><View style={[styles.objectiveDot, { backgroundColor: colors.primary }]} /><Text style={[styles.objectiveText, { color: colors.secondaryForeground }]}>{objective}</Text></View>)}
           </View>
           {session.notes ? (
-            <View style={[styles.noteCard, { backgroundColor: colors.coralSoft }]}><Feather name="bookmark" size={17} color={colors.primary} /><View style={styles.noteCopy}><Text style={[styles.noteTitle, { color: colors.foreground }]}>Keep this in mind</Text><Text style={[styles.noteText, { color: colors.secondaryForeground }]}>{session.notes}</Text></View></View>
+            <View style={[styles.noteCard, { backgroundColor: colors.coralSoft }]}><Feather name="bookmark" size={17} color={colors.primaryStrong} /><View style={styles.noteCopy}><Text style={[styles.noteTitle, { color: colors.foreground }]}>Keep this in mind</Text><Text style={[styles.noteText, { color: colors.secondaryForeground }]}>{session.notes}</Text></View></View>
           ) : null}
           <Pressable accessibilityRole="button" accessibilityLabel={isComplete ? 'Session completed' : 'Mark session as completed'} testID="mark-complete" disabled={isComplete || isSaving} onPress={completeSession} style={({ pressed }) => [styles.completeButton, { backgroundColor: isComplete ? colors.success : colors.navy, opacity: pressed || isSaving ? 0.78 : 1 }]}>
             <Feather name={isComplete ? 'check-circle' : 'check'} size={18} color={colors.white} />
             <Text style={[styles.completeText, { color: colors.white }]}>{isComplete ? 'Session completed' : isSaving ? 'Saving progress' : 'Mark as completed'}</Text>
           </Pressable>
-          {nextSession ? <Pressable accessibilityRole="button" accessibilityLabel="Go to next session" onPress={openNext} style={styles.nextButton}><Text style={[styles.nextText, { color: colors.primary }]}>Next session</Text><Feather name="arrow-right" size={17} color={colors.primary} /></Pressable> : <View style={[styles.finishCard, { backgroundColor: colors.accent }]}><Feather name="award" size={19} color={colors.accentForeground} /><Text style={[styles.finishText, { color: colors.accentForeground }]}>You’ve reached the end of this course.</Text></View>}
+          {nextSession ? <Pressable accessibilityRole="button" accessibilityLabel="Go to next session" onPress={openNext} style={styles.nextButton}><Text style={[styles.nextText, { color: colors.primaryStrong }]}>Next session</Text><Feather name="arrow-right" size={17} color={colors.primary} /></Pressable> : <View style={[styles.finishCard, { backgroundColor: colors.accent }]}><Feather name="award" size={19} color={colors.accentForeground} /><Text style={[styles.finishText, { color: colors.accentForeground }]}>You’ve reached the end of this course.</Text></View>}
         </View>
       </ScrollView>
     </View>
@@ -145,6 +149,7 @@ const styles = StyleSheet.create({
   loadingContainer: { alignItems: 'center', justifyContent: 'center' },
   header: { paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12 },
   headerCopy: { flex: 1, alignItems: 'center', paddingHorizontal: 10 },
+  headerSpacer: { width: 42, height: 42 },
   headerKicker: { fontFamily: 'Inter_400Regular', fontSize: 10, maxWidth: 180, textAlign: 'center' },
   headerProgress: { fontFamily: 'Inter_700Bold', fontSize: 12, marginTop: 4 },
   notesButton: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 12, height: 44, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },

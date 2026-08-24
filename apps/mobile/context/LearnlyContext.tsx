@@ -25,7 +25,14 @@ export type { LearnlyUser, AuthResult };
 
 type ProgressState = Record<string, { completed: string[]; lastSessionId: string }>;
 
-const PROGRESS_KEY = 'learnly-progress-v1';
+// Fix (Phase 3, mobile stabilization) — this key was previously a single global
+// constant, not scoped to any user. On a shared device, a second student signing
+// in would see (and could overwrite) the first student's locally-stored
+// progress, since both accounts read/wrote the exact same AsyncStorage key.
+// Scoping by uid is the minimal fix consistent with the existing AsyncStorage
+// architecture — this does not migrate progress to Firestore.
+const PROGRESS_KEY_PREFIX = 'learnly-progress-v1';
+const progressKeyFor = (uid: string) => `${PROGRESS_KEY_PREFIX}:${uid}`;
 
 type LearnlyContextValue = {
   user: LearnlyUser | null;
@@ -50,13 +57,21 @@ export function LearnlyProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<ProgressState>({});
   const [isHydrated, setIsHydrated] = useState(false);
 
+  // Re-runs whenever the signed-in user changes (not just once on mount) so
+  // switching accounts on the same device loads THAT account's own progress
+  // instead of leaving the previous account's in-memory state visible. A
+  // signed-out state resets to empty rather than showing stale data.
   useEffect(() => {
-    AsyncStorage.getItem(PROGRESS_KEY)
+    if (!user) {
+      setProgress({});
+      return;
+    }
+    AsyncStorage.getItem(progressKeyFor(user.uid))
       .then((storedProgress) => {
-        if (storedProgress) setProgress(JSON.parse(storedProgress) as ProgressState);
+        setProgress(storedProgress ? (JSON.parse(storedProgress) as ProgressState) : {});
       })
       .catch(() => undefined);
-  }, []);
+  }, [user?.uid]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -138,7 +153,11 @@ export function LearnlyProvider({ children }: { children: ReactNode }) {
 
   const persistProgress = async (next: ProgressState) => {
     setProgress(next);
-    await AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
+    // markSessionComplete/setLastSession are only ever reachable from screens
+    // gated behind auth, so `user` is always set in practice — this guard is
+    // defensive only, matching the rest of this file's fail-soft style.
+    if (!user) return;
+    await AsyncStorage.setItem(progressKeyFor(user.uid), JSON.stringify(next));
   };
 
   const getCompletedCount = (courseId: string) => progress[courseId]?.completed.length ?? 0;

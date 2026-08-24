@@ -48,7 +48,7 @@ export default function CourseDetailScreen() {
           Check your connection and try again.
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={{ marginTop: 20 }}>
-          <Text style={{ fontFamily: 'Inter_700Bold', fontSize: 13, color: colors.primary }}>Go back</Text>
+          <Text style={{ fontFamily: 'Inter_700Bold', fontSize: 13, color: colors.primaryStrong }}>Go back</Text>
         </Pressable>
       </View>
     );
@@ -68,9 +68,12 @@ export default function CourseDetailScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <CourseArtwork image={{ uri: course.thumbnailUrl }} height={252}>
+            {/* The "Save course" bookmark (onPress: () => undefined) is removed
+                — there is no saved/bookmarked-courses feature in the data model
+                (Firestore or AsyncStorage), so it could never have done
+                anything. Back navigation is unchanged. */}
             <View style={[styles.heroTop, { paddingTop: insets.top + 12 }]}>
               <IconButton icon="arrow-left" label="Go back" onPress={() => router.back()} filled />
-              <IconButton icon="bookmark" label="Save course" onPress={() => undefined} filled />
             </View>
           </CourseArtwork>
           <View style={styles.heroCopy}>
@@ -78,7 +81,7 @@ export default function CourseDetailScreen() {
             <Text style={[styles.title, { color: colors.foreground }]}>{course.title}</Text>
             <Text style={[styles.instructor, { color: colors.mutedForeground }]}>with {course.instructor} · {sessions.length} sessions</Text>
             <Text style={[styles.description, { color: colors.secondaryForeground }]}>{course.description}</Text>
-            <View style={styles.progressTop}><Text style={[styles.progressText, { color: colors.foreground }]}>{getCompletedCount(course.courseId)} of {sessions.length} complete</Text><Text style={[styles.progressPercent, { color: colors.primary }]}>{courseProgress}%</Text></View>
+            <View style={styles.progressTop}><Text style={[styles.progressText, { color: colors.foreground }]}>{getCompletedCount(course.courseId)} of {sessions.length} complete</Text><Text style={[styles.progressPercent, { color: colors.primaryStrong }]}>{courseProgress}%</Text></View>
             <ProgressBar progress={courseProgress} height={8} />
           </View>
         </View>

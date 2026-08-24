@@ -23,6 +23,14 @@ android/
 google-services.json
 GoogleService-Info.plist
 
+# Milestone 12 — EAS Build local state and release artifacts (never committed;
+# APK/AAB/keystore files are build output, not source, and EAS-managed
+# keystores must never live in version control)
+.eas
+*.apk
+*.aab
+*.keystore
+
 # Metro
 .metro-health-check*
 

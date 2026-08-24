@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F5F7F4"
+      "backgroundColor": "#01133A"
     },
     "ios": {
       "bundleIdentifier": "com.codeboosterstech.learnly",
@@ -30,8 +30,7 @@
           "origin": "https://replit.com/"
         }
       ],
-      "expo-font",
-      "expo-web-browser"
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

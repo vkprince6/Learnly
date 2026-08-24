@@ -45,13 +45,26 @@ function RootLayoutNav() {
       <Stack.Protected guard={!user}>
         <Stack.Screen name="index" />
       </Stack.Protected>
-      <Stack.Protected guard={!!user && user.mustChangePassword}>
-        <Stack.Screen name="change-password" />
-      </Stack.Protected>
       <Stack.Protected guard={!!user && !user.mustChangePassword}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="course/[id]" />
         <Stack.Screen name="session/[id]" />
+      </Stack.Protected>
+      {/* change-password is registered exactly ONCE, for any authenticated user
+          — registering the same route name in two mutually-exclusive
+          Stack.Protected groups silently broke navigation to it (expo-router
+          resolves a route name to a single registration, so the guarded-off one
+          won and router.push('/change-password') became a no-op).
+
+          Both flows still behave correctly with one registration:
+          • FORCED (mustChangePassword true): the (tabs) group above is guarded
+            off, leaving this as the only reachable authenticated screen — the
+            student cannot escape into the app, exactly as before.
+          • VOLUNTARY (mustChangePassword false): tabs and this screen are both
+            reachable, so Profile → Change password works. Declared after the
+            tabs group so `/` still resolves to the tab navigator on login. */}
+      <Stack.Protected guard={!!user}>
+        <Stack.Screen name="change-password" />
       </Stack.Protected>
       <Stack.Screen name="+not-found" />
     </Stack>

@@ -1,9 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import { useQueries, useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import React from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BrandMark, IconButton, ProgressBar, TopBar } from '@/components/LearnlyUI';
+import { BrandMark, ProgressBar, TopBar } from '@/components/LearnlyUI';
 import { useColors } from '@/hooks/useColors';
 import { useLearnly } from '@/context/LearnlyContext';
 import { getPublishedCourses, getPublishedSessions } from '@/lib/courses';
@@ -25,6 +26,17 @@ export default function ProfileScreen() {
   const completed = courses.reduce((sum, course) => sum + getCompletedCount(course.courseId), 0);
   const total = sessionCounts.reduce((sum, count) => sum + count, 0);
   const overallProgress = total ? Math.round((completed / total) * 100) : 0;
+
+  // Up to two initials from the student's real name ("Avery Morgan" -> "AM",
+  // "Priya" -> "P"), falling back to the email's first letter and finally to a
+  // neutral placeholder so this can never render empty.
+  const initials =
+    (user?.name ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || (user?.email?.[0]?.toUpperCase() ?? '?');
 
   const handleSignOut = () => {
     // react-native-web's Alert.alert() is a no-op stub — it never shows anything on
@@ -48,12 +60,33 @@ export default function ProfileScreen() {
     ]);
   };
 
+  // Fix (Phase 3, mobile stabilization) — was previously onPress={() => undefined}
+  // (a visible but inert button). No help-desk/ticketing feature exists anywhere
+  // in this app, so this is real static content, not invented functionality —
+  // mirrors LoginPage's own existing "Trouble signing in? Contact your
+  // administrator." messaging, and reuses the exact same web/native Alert split
+  // already established just above for sign-out.
+  const handleHelp = () => {
+    const message = 'Need help with Learnly? Your administrator manages your account — contact them for help with courses, login issues, or password resets.';
+    if (Platform.OS === 'web') {
+      window.alert(message);
+      return;
+    }
+    Alert.alert('Help center', message);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 94 }]} showsVerticalScrollIndicator={false}>
-        <TopBar title="Your profile" right={<IconButton icon="more-horizontal" label="More profile options" onPress={() => undefined} />} />
+        {/* "More profile options" (onPress: () => undefined) removed — every
+            real profile action already has its own row below (change password,
+            help, sign out), so the overflow control had nothing to contain. */}
+        <TopBar title="Your profile" />
         <View style={[styles.profileCard, { backgroundColor: colors.navy }]}>
-          <View style={[styles.avatar, { backgroundColor: colors.primary }]}><Text style={[styles.avatarText, { color: colors.white }]}>MC</Text></View>
+          {/* Was a hardcoded "MC" — every student saw the same two letters
+              regardless of who was signed in. Now derived from the real profile
+              name, with a safe fallback if a name is somehow missing. */}
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}><Text style={[styles.avatarText, { color: colors.primaryForeground }]}>{initials}</Text></View>
           <View style={styles.profileIdentity}>
             <Text style={[styles.profileName, { color: colors.white }]}>{user?.name}</Text>
             <Text style={[styles.profileEmail, { color: 'rgba(255,255,255,0.58)' }]}>{user?.email}</Text>
@@ -72,21 +105,28 @@ export default function ProfileScreen() {
             const courseProgress = getCourseProgress(course.courseId, courseSessionCount);
             return (
               <View key={course.courseId} style={[styles.progressItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={styles.progressItemTop}><Text style={[styles.progressCourse, { color: colors.foreground }]}>{course.title}</Text><Text style={[styles.progressValue, { color: colors.primary }]}>{courseProgress}%</Text></View>
+                <View style={styles.progressItemTop}><Text style={[styles.progressCourse, { color: colors.foreground }]}>{course.title}</Text><Text style={[styles.progressValue, { color: colors.primaryStrong }]}>{courseProgress}%</Text></View>
                 <ProgressBar progress={courseProgress} />
                 <Text style={[styles.progressDetail, { color: colors.mutedForeground }]}>{getCompletedCount(course.courseId)} of {courseSessionCount} sessions completed</Text>
               </View>
             );
           })}
         </View>
+        {/* Fix (Phase 3, mobile stabilization) — "Saved resources" removed: no
+            bookmark/save feature exists anywhere in this app's data model
+            (Firestore or AsyncStorage), and inventing one here wasn't the ask.
+            The remaining two rows now do something real: "Change password"
+            (renamed from the vaguer "Preferences" — there are no other
+            app-level settings to house behind that label) opens the existing,
+            already-working change-password flow voluntarily; "Help center"
+            shows real contact guidance. Neither is a placeholder anymore. */}
         <View style={[styles.settingsCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {[
-            { icon: 'bookmark', label: 'Saved resources' },
-            { icon: 'help-circle', label: 'Help center' },
-            { icon: 'settings', label: 'Preferences' },
+            { icon: 'lock' as const, label: 'Change password', onPress: () => router.push('/change-password') },
+            { icon: 'help-circle' as const, label: 'Help center', onPress: handleHelp },
           ].map((item) => (
-            <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => undefined} style={styles.settingRow}>
-              <View style={[styles.settingIcon, { backgroundColor: colors.secondary }]}><Feather name={item.icon as keyof typeof Feather.glyphMap} size={16} color={colors.secondaryForeground} /></View>
+            <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.onPress} style={styles.settingRow}>
+              <View style={[styles.settingIcon, { backgroundColor: colors.secondary }]}><Feather name={item.icon} size={16} color={colors.secondaryForeground} /></View>
               <Text style={[styles.settingText, { color: colors.foreground }]}>{item.label}</Text>
               <Feather name="chevron-right" size={17} color={colors.mutedForeground} />
             </Pressable>

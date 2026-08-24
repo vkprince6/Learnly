@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,10 +10,14 @@ import { useLearnly } from '@/context/LearnlyContext';
 
 const MIN_PASSWORD_LENGTH = 6;
 
-// This screen only ever mounts for a signed-in user whose mustChangePassword is
-// still true — app/_layout.tsx's Stack.Protected guard enforces that, and
-// automatically navigates to the tabs the moment changePassword() clears the flag,
-// so no local redirect logic is needed here.
+// This screen mounts in two cases (see app/_layout.tsx's two Stack.Protected
+// registrations): FORCED, when a signed-in user's mustChangePassword is still
+// true — Stack.Protected itself automatically navigates to the tabs the moment
+// changePassword() clears the flag, no local redirect needed for that case —
+// and VOLUNTARY (Fix, Phase 3), reached from Profile's "Change password" row
+// when mustChangePassword is already false. In the voluntary case the flag
+// never changes (already false, stays false), so Stack.Protected's own
+// auto-redirect never fires; router.back() below handles that case explicitly.
 export default function ChangePasswordScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -38,6 +43,27 @@ export default function ChangePasswordScreen() {
     setIsSaving(false);
     if (!result.ok) {
       setErrorMessage(result.message);
+      return;
+    }
+    // Navigation after a successful change is explicit for BOTH cases, because
+    // this screen is now registered under a single `guard={!!user}` (see
+    // app/_layout.tsx). That guard stays true after mustChangePassword flips to
+    // false, so Stack.Protected no longer auto-navigates away on its own the
+    // way it did when the screen was guarded on mustChangePassword itself —
+    // verified live: without this, a student completing the FORCED change was
+    // left stranded on the form.
+    //
+    //   • VOLUNTARY (opened from Profile): there is history to pop, so return
+    //     to exactly where the student came from.
+    //   • FORCED (came straight from login, nothing to pop): replace into the
+    //     tab navigator explicitly. `/(tabs)` is used rather than `/` because
+    //     app/index.tsx (login) and app/(tabs)/index.tsx (home) both resolve to
+    //     `/`, which is precisely the ambiguity the guarded architecture exists
+    //     to avoid.
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
     }
   };
 
